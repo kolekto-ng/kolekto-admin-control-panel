@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { create } from "zustand";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -83,8 +84,8 @@ function buildQueries() {
   return [
     { label: "Total users", query: supabase.from("profiles").select("*", { count: "exact", head: true }) },
     { label: "Total collections", query: supabase.from("collections").select("*", { count: "exact", head: true }) },
-    { label: "Contributions total", query: supabase.from("contributions").select("amount").eq("status", "paid") },
-    { label: "Withdrawals total", query: supabase.from("withdrawals").select("amount, status") },
+    { label: "Contributions total", query: fetchAllRows(() => supabase.from("contributions").select("amount").eq("status", "paid")) },
+    { label: "Withdrawals total", query: fetchAllRows(() => supabase.from("withdrawals").select("amount, status")) },
     {
       label: "Pending withdrawals",
       query: supabase.from("withdrawals").select("*", { count: "exact", head: true }).eq("status", "pending"),
@@ -101,7 +102,7 @@ function buildQueries() {
       label: "Active campaigns",
       query: supabase.from("campaigns").select("*", { count: "exact", head: true }).eq("status", "active"),
     },
-    { label: "Collection type breakdown", query: supabase.from("collections").select("collection_type, type") },
+    { label: "Collection type breakdown", query: fetchAllRows(() => supabase.from("collections").select("collection_type, type")) },
     {
       label: "Recent contributions",
       query: supabase
@@ -118,7 +119,7 @@ function buildQueries() {
         .order("created_at", { ascending: false })
         .limit(10),
     },
-    { label: "Wallet balances", query: supabase.from("wallets").select("available_balance, ledger_balance") },
+    { label: "Wallet balances", query: fetchAllRows(() => supabase.from("wallets").select("available_balance, ledger_balance")) },
     {
       label: "Pending KYC",
       query: supabase.from("kyc_verifications").select("*", { count: "exact", head: true }).eq("status", "pending"),
