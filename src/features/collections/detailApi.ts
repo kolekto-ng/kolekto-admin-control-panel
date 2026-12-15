@@ -1,19 +1,25 @@
 import { supabase } from "@/integrations/supabase/client";
 import { axiosInstance } from "@/lib/axios";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // COLLECTION DETAIL
 //
-// A note on what is deliberately NOT trimmed here: the nested
-// `contributions(...)` selection looks like the kind of unbounded fetch this
-// work is removing, and the largest collection in production carries ~800 of
-// them. It stays complete on purpose — the page derives the collection's
+// A note on what is deliberately NOT trimmed here: the contributions list
+// looks like the kind of unbounded fetch this work is removing. It stays
+// complete on purpose — the page derives the collection's
 // **Total Raised** from the sum of paid contributions
 // (`contributionsSum` in CollectionDetailPage), and it counts contributors per
 // price tier from the same array. Capping the list with `.limit()` would not
 // just shorten a table, it would silently under-report money. ~800 narrow rows
 // is a bounded, per-collection cost, unlike the list-page queries that pulled
 // the whole platform.
+//
+// 2026-12-14: contributions and withdrawals are no longer embedded in the
+// collection select. Supabase returns at most 1000 rows per request, and
+// one collection passed 1,000 paid contributions — the admin page lost
+// the newest ones from Total Raised and the contributor list. They are
+// now read with fetchAllRows(), which pages until every row is loaded.
 //
 // The real win on this page is structural: the live-wallet call below used to
 // be awaited *inside* this function, after the Supabase round trip, so the two
@@ -31,7 +37,7 @@ export interface CollectionDetailResult {
 export async function fetchCollectionDetail(
   id: string,
 ): Promise<CollectionDetailResult> {
-  const { data, error } = await supabase
+  const collectionPromise = supabase
     .from("collections")
     .select(`
       id,
@@ -64,14 +70,30 @@ export async function fetchCollectionDetail(
       campaign_summary,
       campaign_country,
       organizer:user_id(id, full_name, email, phone_number),
-      wallets(net_payment, available_balance, pending_balance, ledger_balance, withdrawn, updated_at, created_at),
-      contributions(id, name, amount, created_at, status),
-      withdrawals(id, amount, status, created_at)
+      wallets(net_payment, available_balance, pending_balance, ledger_balance, withdrawn, updated_at, created_at)
     `)
     .eq("id", id)
     .single();
 
+  const [{ data, error }, contribRes, withdrawalRes] = await Promise.all([
+    collectionPromise,
+    fetchAllRows(() =>
+      supabase
+        .from("contributions")
+        .select("id, name, amount, created_at, status")
+        .eq("collection_id", id),
+    ),
+    fetchAllRows(() =>
+      supabase
+        .from("withdrawals")
+        .select("id, amount, status, created_at")
+        .eq("collection_id", id),
+    ),
+  ]);
+
   if (error) throw error;
+  if (contribRes.error) throw contribRes.error;
+  if (withdrawalRes.error) throw withdrawalRes.error;
 
   const collection = data as any;
 
@@ -96,8 +118,8 @@ export async function fetchCollectionDetail(
     collection,
     organizer: collection.organizer || null,
     wallet,
-    contributors: [...(collection.contributions || [])].sort(byNewest),
-    withdrawals: [...(collection.withdrawals || [])].sort(byNewest),
+    contributors: [...(contribRes.data || [])].sort(byNewest),
+    withdrawals: [...(withdrawalRes.data || [])].sort(byNewest),
   };
 }
 

@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { supabase } from "@/integrations/supabase/client";
 import type { CollectionsListParams } from "@/lib/queryKeys";
 import type { Page } from "@/lib/pagination";
@@ -158,9 +159,9 @@ export async function fetchCollectionsPage(
 export async function fetchCollectionTypeCounts(): Promise<
   Record<string, number>
 > {
-  const { data, error } = await supabase
+  const { data, error } = await fetchAllRows(() => supabase
     .from("collections")
-    .select("collection_type, type");
+    .select("collection_type, type"));
   if (error) throw error;
 
   return (data ?? []).reduce<Record<string, number>>((acc, row: any) => {

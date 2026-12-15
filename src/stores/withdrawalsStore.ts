@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { create } from "zustand";
 import { supabase } from "@/integrations/supabase/client";
 import { axiosInstance } from "../lib/axios";
@@ -41,7 +42,7 @@ export const useWithdrawalsStore = create<WithdrawalsState>((set, get) => ({
     set({ loading: true, error: null });
 
     try {
-      const { data: withdrawalsData, error } = await supabase
+      const { data: withdrawalsData, error } = await fetchAllRows(() => supabase
         .from("withdrawals")
         .select(
           `
@@ -60,7 +61,7 @@ export const useWithdrawalsStore = create<WithdrawalsState>((set, get) => ({
           )
         `
         )
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false }));
 
       if (error) {
         throw error;
